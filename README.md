@@ -1,13 +1,19 @@
 # Arena Telemetry
 
-[Open the public dashboard](https://darpen24.github.io/arena-telemetry/)
+[Play Target Rush](https://darpenbhandari.com/arena-telemetry/play.html) · [Open the dashboard](https://darpenbhandari.com/arena-telemetry/)
 
-Arena Telemetry is a systems engineering project built around a C++17 arena simulator and a Java 17 telemetry collector. The simulator emits match events as JSON over UDP. The collector design tracks event delivery, aggregates player statistics, and flags unusual accuracy and movement speed.
+Target Rush is a 20-second browser game. Click or tap the glowing targets and compare hits, shots, and accuracy across rounds. The C++17 engine handles target placement and hit detection. GitHub Actions compiles the engine to WebAssembly, and the browser draws the arena and records completed rounds.
 
-## Try the dashboard
+## Round telemetry
 
-Use the **Sample scenario** selector to compare a clean match, a flagged player, and packet loss. Each scenario shows event counts, packet health, player performance, and detector alerts. The public page runs entirely in the browser with illustrative data.
+Completed rounds are saved in the current browser profile. Use **Download rounds CSV** to get up to 100 recent rounds. Each row has a round UUID, UTC finish time, duration in milliseconds, shots, and hits. The public page keeps round data in the browser.
 
-## Repository status
+To validate and store an export on your computer, use JDK 17+ from the repository root:
 
-The static demo is in `docs/index.html`. The simulator and collector source import is pending.
+    java java/RoundStore.java /path/to/arena-rounds.csv
+
+The importer writes one file per round to arena-data/rounds/ by default. Importing the same export again skips identical rounds. An optional second argument sets a different storage directory.
+
+## Dashboard
+
+The dashboard shows illustrative flagged-player, clean-match, and packet-loss scenarios. The live game has its own round-history table. The original C++ bot simulator and Java UDP collector are pending import.
