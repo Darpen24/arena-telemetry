@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Arena Telemetry</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#0c111a;color:#eef4fa}*{box-sizing:border-box}main{width:min(1060px,100% - 2rem);margin:clamp(2rem,7vw,5rem) auto}h1{font-size:clamp(2.5rem,7vw,4.6rem);margin:0;letter-spacing:-.05em}h2{font-size:1.15rem;margin:0 0 1rem}p,dt,th,label{color:#a7b6cb}a{color:#79efd4}label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.65rem}select{font:inherit;padding:.45rem;background:#131d2b;color:#eef4fa;border:1px solid #51637c;border-radius:.4rem}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.8rem;margin:1.2rem 0}.card,section{background:#131d2b;border:1px solid #28374e;border-radius:.8rem;padding:1.15rem}dd{font-size:2rem;margin:.25rem 0 0;font-weight:650}.panels{display:grid;grid-template-columns:2fr 1fr;gap:1rem;align-items:start}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:.7rem .45rem;border-bottom:1px solid #28374e;white-space:nowrap}meter{width:4rem;margin-right:.55rem}li{margin-bottom:.55rem;color:#ffd199}footer{margin-top:1.35rem}@media(max-width:680px){.panels{grid-template-columns:1fr}}
+</style>
+<main><header><h1>Arena Telemetry</h1><p>Explore match activity, packet health and detector output.</p></header>
+<label>Sample scenario <select id="scenario"><option value="flagged">Flagged player</option><option value="clean">Clean match</option><option value="loss">Packet loss</option></select></label>
+<p id="status" role="status">Illustrative data from a simulated arena.</p>
+<dl id="metrics"></dl><div class="panels"><section><h2>Player performance</h2><div class="scroll"><table><thead><tr><th scope="col">Player</th><th scope="col">Accuracy</th><th scope="col">Shots</th><th scope="col">Kills</th><th scope="col">Wins</th></tr></thead><tbody id="players"></tbody></table></div></section><section><h2>Detector alerts</h2><ul id="alerts"></ul></section></div>
+<footer><a href="https://github.com/Darpen24/arena-telemetry">GitHub repository</a></footer></main>
+<script>
+const commonPlayers = [[1,83,31,12,3],[2,74,25,10,2]];
+const scenarios = {
+  flagged: {metrics:[1916,20,0,0],player:[7,111,108,54,15],alerts:['Player 7 · Aimbot-like accuracy','Player 7 · Movement speed above threshold']},
+  clean: {metrics:[1640,20,0,0],player:[7,88,31,14,4],alerts:[]},
+  loss: {metrics:[1821,20,95,0],player:[7,104,101,49,14],alerts:['Player 7 · Aimbot-like accuracy','Player 7 · Movement speed above threshold']}
+};
+const get = id => document.getElementById(id);
+function element(tag,text='') {const node=document.createElement(tag);node.textContent=text;return node;}
+function showScenario() {
+  const data=scenarios[get('scenario').value];
+  get('metrics').replaceChildren(...['Events received','Matches finished','Packets lost','Bad packets'].map((name,index)=>{
+    const card=element('div');card.className='card';card.append(element('dt',name),element('dd',data.metrics[index].toLocaleString()));return card;
+  }));
+  get('players').replaceChildren(...[...commonPlayers,data.player].map(([player,shots,hits,kills,wins])=>{
+    const row=element('tr');const label=element('th',player);label.scope='row';
+    const accuracy=element('td',Math.round(100*hits/shots)+'%');const meter=element('meter');meter.max=1;meter.value=hits/shots;meter.setAttribute('aria-label','Shot accuracy');accuracy.prepend(meter);
+    row.append(label,accuracy,element('td',shots),element('td',kills),element('td',wins));return row;
+  }));
+  get('alerts').replaceChildren(...(data.alerts.length?data.alerts:['No players flagged']).map(alert=>element('li',alert)));
+  get('status').textContent='Illustrative data · '+get('scenario').selectedOptions[0].textContent;
+}
+get('scenario').addEventListener('change',showScenario);showScenario();
+</script></html>
