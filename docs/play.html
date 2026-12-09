@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Target Rush · Arena Telemetry</title>
+<style>
+:root { color-scheme: dark; font: 16px system-ui; background: #0c111a; color: #eef4fa; }
+* { box-sizing: border-box; } body { margin: 0; }
+main { width: min(940px,100% - 2rem); margin: clamp(2rem,6vw,4rem) auto; }
+a { color: #7debd5; } h1 { font-size: clamp(2.6rem,7vw,4.6rem); letter-spacing: -.05em; margin: .55rem 0 0; }
+p, th, dt { color: #a7b6cb; } .controls { display: flex; flex-wrap: wrap; gap: .6rem; }
+button { font: inherit; border-radius: .55rem; border: 1px solid #53667c; padding: .6rem .9rem; color: inherit; background: #172332; cursor: pointer; }
+#start { background: #7debd5; color: #08251e; font-weight: 700; } button:disabled { opacity: .55; cursor: default; }
+dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(100px,1fr)); gap: .7rem; }
+dl div { background:#151f2d; border:1px solid #2d3d51; padding:.75rem; border-radius:.55rem; }
+dd { margin:.25rem 0 0; font-size:1.55rem; font-weight:650; font-variant-numeric:tabular-nums; }
+canvas { display:block; width:100%; height:auto; border:1px solid #31445c; border-radius:.7rem; cursor:crosshair; touch-action:manipulation; }
+table { width:100%; text-align:left; border-collapse:collapse; } th,td { padding:.65rem; border-bottom:1px solid #2d3d51; } .scroll {overflow-x:auto}
+</style>
+</head>
+<body><main>
+<a href="./">← Telemetry dashboard</a><h1>Target Rush</h1>
+<p>Hit as many targets as you can in 20 seconds. Click or tap the glowing circles. Misses count against your accuracy.</p>
+<div class="controls"><button id="start" disabled>Start round</button><button id="download" disabled>Download rounds CSV</button></div>
+<p id="status" role="status">Loading C++ game engine…</p>
+<dl><div><dt>Time remaining</dt><dd id="time">20 s</dd></div><div><dt>Hits</dt><dd id="hits">0</dd></div><div><dt>Shots</dt><dd id="shots">0</dd></div><div><dt>Accuracy</dt><dd id="accuracy">—</dd></div></dl>
+<canvas id="arena" width="640" height="360" aria-label="Target Rush playfield"></canvas>
+<h2>Round history</h2><p id="storage">Rounds are saved in this browser. Download your CSV to keep a copy on your computer.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Finished</th><th scope="col">Hits</th><th scope="col">Shots</th><th scope="col">Accuracy</th></tr></thead><tbody id="history"></tbody></table></div>
+</main>
+<script>
+const duration = 20000;
+const storageKey = 'arena-telemetry.target-rush.v1';
+const get = id => document.getElementById(id);
+const arena = get('arena');
+const ctx = arena.getContext('2d');
+let engine;
+let deadline = 0;
+let roundId;
+let history = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+  if (Array.isArray(saved)) history = saved.filter(round => round && typeof round.id === 'string').slice(0,100);
+} catch { get('storage').textContent = 'Browser storage is unavailable. Download your CSV before leaving.'; }
+const accuracy = (hits,shots) => shots ? Math.round(hits * 100 / shots) + '%' : '—';
+function showHistory() {
+  get('download').disabled = history.length === 0;
+  get('history').replaceChildren(...history.map(round => {
+    const row = document.createElement('tr');
+    const values = [new Date(round.finishedAt).toLocaleString(),round.hits,round.shots,accuracy(round.hits,round.shots)];
+    for (const value of values) { const cell=document.createElement('td'); cell.textContent=value; row.append(cell); }
+    return row;
+  }));
+}
+function paint() {
+  ctx.fillStyle = '#101b2a'; ctx.fillRect(0,0,640,360);
+  ctx.fillStyle = '#263950';
+  for (let x=16; x<640; x+=24) for (let y=16; y<360; y+=24) ctx.fillRect(x,y,2,2);
+  if (!deadline) return;
+  const x = engine.arena_x(), y = engine.arena_y();
+  for (const [radius,color] of [[23,'#75efd4'],[17,'#174856'],[8,'#75efd4']]) {
+    ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2); ctx.fillStyle=color; ctx.fill();
+  }
+}
+function score() {
+  const hits = engine.arena_hits(), shots = engine.arena_shots();
+  get('hits').textContent = hits; get('shots').textContent = shots;
+  get('accuracy').textContent = accuracy(hits,shots);
+}
+function finish() {
+  if (!deadline) return;
+  deadline = 0;
+  const record = {id:roundId,finishedAt:new Date().toISOString(),durationMs:duration,shots:engine.arena_shots(),hits:engine.arena_hits()};
+  history = [record,...history].slice(0,100);
+  let saved = true;
+  try { localStorage.setItem(storageKey,JSON.stringify(history)); }
+  catch { saved = false; get('storage').textContent = 'Browser storage is unavailable. Download your CSV before leaving.'; }
+  showHistory(); paint(); score();
+  get('time').textContent = '0 s'; get('start').disabled = false;
+  get('status').textContent = saved ? 'Round complete · Saved in this browser' : 'Round complete · Download your round to save it';
+}
+function tick() {
+  if (!deadline) return;
+  const remaining = deadline - performance.now();
+  if (remaining <= 0) { finish(); return; }
+  get('time').textContent = Math.ceil(remaining / 1000) + ' s';
+  requestAnimationFrame(tick);
+}
+get('start').addEventListener('click', () => {
+  if (!engine || deadline) return;
+  roundId=crypto.randomUUID(); engine.arena_start(crypto.getRandomValues(new Uint32Array(1))[0]);
+  deadline=performance.now()+duration;
+  get('start').disabled=true; get('status').textContent='Round in progress';
+  paint(); score(); tick();
+});
+arena.addEventListener('pointerdown', event => {
+  if (!deadline || event.button !== 0) return;
+  if (performance.now() >= deadline) { finish(); return; }
+  const bounds = arena.getBoundingClientRect();
+  engine.arena_fire(Math.round((event.clientX-bounds.left)*640/bounds.width),Math.round((event.clientY-bounds.top)*360/bounds.height));
+  score(); paint();
+});
+get('download').addEventListener('click', () => {
+  const header = 'id,finished_at,duration_ms,shots,hits';
+  const rows = history.map(r=>[r.id,r.finishedAt,r.durationMs,r.shots,r.hits].join(','));
+  const url = URL.createObjectURL(new Blob([[header,...rows].join('\n')+'\n'],{type:'text/csv'}));
+  const link=document.createElement('a'); link.href=url; link.download='arena-rounds.csv'; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+paint(); showHistory();
+(async () => {
+  const response = await fetch('./target_rush.wasm');
+  if (!response.ok) throw new Error('Engine file unavailable');
+  const {instance} = await WebAssembly.instantiate(await response.arrayBuffer());
+  engine=instance.exports; get('start').disabled=false;
+  get('status').textContent='C++ engine ready. Start a round to play.';
+})().catch(()=>{get('status').textContent='Game engine unavailable. Reload the page after the deployment finishes.';});
+</script></body></html>
