@@ -1,0 +1,51 @@
+name: Build and publish Arena Arcade
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C++ game engine to WebAssembly
+        run: >-
+          clang++ --target=wasm32 -std=c++17 -O2 -nostdlib
+          -Wl,--no-entry -Wl,--export=arena_start -Wl,--export=arena_x
+          -Wl,--export=arena_y -Wl,--export=arena_shots
+          -Wl,--export=arena_hits -Wl,--export=arena_fire
+          cpp/target_rush.cpp -o docs/target_rush.wasm
+      - name: Verify the WebAssembly engine
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          (async () => {
+            const {instance} = await WebAssembly.instantiate(fs.readFileSync('docs/target_rush.wasm'));
+            const engine = instance.exports;
+            engine.arena_start(42);
+            const x = engine.arena_x(), y = engine.arena_y();
+            assert.equal(engine.arena_fire(0, 0), 0);
+            assert.equal(engine.arena_fire(x, y), 1);
+            assert.equal(engine.arena_shots(), 2);
+            assert.equal(engine.arena_hits(), 1);
+            engine.arena_start(42);
+            assert.deepEqual([engine.arena_x(),engine.arena_y(),engine.arena_shots()], [x,y,0]);
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          JS
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - uses: actions/deploy-pages@v4
+        id: deployment
